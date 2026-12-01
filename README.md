@@ -20,7 +20,7 @@ or storage requests never hold a BEAM scheduler.
 ```elixir
 def deps do
   [
-    {:iceberg, "~> 0.1"},
+    {:iceberg, "~> 0.2"},
     # optional: append DataFrames and scan into them
     {:explorer, "~> 0.11"}
   ]
