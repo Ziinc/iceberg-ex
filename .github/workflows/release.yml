@@ -127,7 +127,9 @@ jobs:
         run: |
           cp checksum-Elixir.Iceberg.Native.exs "$RUNNER_TEMP/"
           git fetch --depth=1 origin main
-          git checkout -B main FETCH_HEAD
+          # -f: the regenerated file (saved above) differs from main's
+          # whenever main's moved past the tag, e.g. on a retried release.
+          git checkout -f -B main FETCH_HEAD
           cp "$RUNNER_TEMP/checksum-Elixir.Iceberg.Native.exs" .
           git add checksum-Elixir.Iceberg.Native.exs
           git diff --staged --quiet && exit 0
