@@ -146,10 +146,12 @@ jobs:
         with:
           ref: ${{ env.RELEASE_TAG }}
 
+      # The tag holds the previous release's file (committed to main after
+      # it); the one attached to this release replaces it.
       - name: Download the checksum file from the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$RELEASE_TAG" --pattern checksum-Elixir.Iceberg.Native.exs
+        run: gh release download "$RELEASE_TAG" --pattern checksum-Elixir.Iceberg.Native.exs --clobber
 
       - uses: erlef/setup-beam@v1
         with:
