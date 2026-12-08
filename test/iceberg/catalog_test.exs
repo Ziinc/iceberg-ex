@@ -106,6 +106,74 @@ defmodule Iceberg.CatalogTest do
              Catalog.load_table(catalog, "analytics", "events", timeout: 10_000)
   end
 
+  test "a REST catalog is sent the partition spec with its id" do
+    {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
+    {:ok, port} = :inet.port(listen)
+    test = self()
+    spawn_link(fn -> serve(listen, test) end)
+
+    {:ok, catalog} =
+      Catalog.new(:rest, %{"uri" => "http://127.0.0.1:#{port}", "warehouse" => "w"})
+
+    Catalog.create_table(catalog, "analytics", "events", events_schema(),
+      partition_by: [{"ts", :day}],
+      timeout: 10_000
+    )
+
+    assert_receive {:create_table, request}, 10_000
+    assert %{"spec-id" => 0, "fields" => [%{"transform" => "day"}]} = request["partition-spec"]
+  end
+
+  # A REST catalog that serves its config and refuses every other request, sending each body to `test`.
+  defp serve(listen, test) do
+    {:ok, socket} = :gen_tcp.accept(listen)
+    spawn_link(fn -> serve(listen, test) end)
+    respond(socket, test)
+  end
+
+  defp respond(socket, test) do
+    with {:ok, head, body} <- request(socket, "") do
+      if head =~ "/tables", do: send(test, {:create_table, JSON.decode!(body)})
+
+      {status, json} =
+        if head =~ "GET /v1/config",
+          do: {"200 OK", ~s({"defaults":{},"overrides":{}})},
+          else:
+            {"400 Bad Request",
+             ~s({"error":{"message":"no","type":"BadRequestException","code":400}})}
+
+      :gen_tcp.send(
+        socket,
+        "HTTP/1.1 #{status}\r\ncontent-type: application/json\r\ncontent-length: #{byte_size(json)}\r\n\r\n#{json}"
+      )
+
+      respond(socket, test)
+    end
+  end
+
+  defp request(socket, acc) do
+    case :binary.split(acc, "\r\n\r\n") do
+      [head, rest] ->
+        length =
+          String.to_integer(
+            Regex.run(~r/content-length: (\d+)/i, head, capture: :all_but_first)
+            |> then(&(&1 || ["0"]))
+            |> hd()
+          )
+
+        with {:ok, body} <- body(socket, rest, length), do: {:ok, head, body}
+
+      [_] ->
+        with {:ok, data} <- :gen_tcp.recv(socket, 0), do: request(socket, acc <> data)
+    end
+  end
+
+  defp body(_socket, rest, length) when byte_size(rest) >= length, do: {:ok, rest}
+
+  defp body(socket, rest, length) do
+    with {:ok, data} <- :gen_tcp.recv(socket, 0), do: body(socket, rest <> data, length)
+  end
+
   test "calls past their timeout return a timeout error" do
     # A catalog that accepts connections and never answers.
     {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
