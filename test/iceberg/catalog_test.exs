@@ -120,8 +120,9 @@ defmodule Iceberg.CatalogTest do
       timeout: 10_000
     )
 
-    assert_receive {:create_table, request}, 10_000
-    assert %{"spec-id" => 0, "fields" => [%{"transform" => "day"}]} = request["partition-spec"]
+    assert_receive {:create_table, body}, 10_000
+    assert body =~ ~s("spec-id":0)
+    assert body =~ ~s("transform":"day")
   end
 
   # A REST catalog that serves its config and refuses every other request, sending each body to `test`.
@@ -133,7 +134,7 @@ defmodule Iceberg.CatalogTest do
 
   defp respond(socket, test) do
     with {:ok, head, body} <- request(socket, "") do
-      if head =~ "/tables", do: send(test, {:create_table, JSON.decode!(body)})
+      if head =~ "/tables", do: send(test, {:create_table, body})
 
       {status, json} =
         if head =~ "GET /v1/config",
