@@ -218,7 +218,8 @@ fn partition_spec(
     if fields.is_empty() {
         return Ok(None);
     }
-    let mut spec = UnboundPartitionSpec::builder();
+    // REST catalogs (Java's among them) require the spec id; a new table's first spec is 0.
+    let mut spec = UnboundPartitionSpec::builder().with_spec_id(0);
     for (source, name, transform) in fields {
         let field = schema
             .field_by_name(source)
